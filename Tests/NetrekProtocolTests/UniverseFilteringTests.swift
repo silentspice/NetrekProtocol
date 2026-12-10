@@ -26,6 +26,7 @@ final class UniverseFilteringTests: XCTestCase {
 
         // Set visual width to standard test value
         universe.visualWidth = 3000
+        drainMainQueue()
     }
 
     override func tearDown() {
@@ -33,26 +34,32 @@ final class UniverseFilteringTests: XCTestCase {
         for i in 1..<universe.players.count {
             universe.players[i].update(sp_pstatus: 0)  // Set to free
         }
+        drainMainQueue()   // nothing this test queued is left for the next
         universe = nil
         super.tearDown()
     }
 
     // MARK: - Visible Players Tests
 
+    /// The models apply updates on a later turn of the main queue. This
+    /// waits for every update queued so far, so a test reads what it set,
+    /// whatever ran before it in this process (SSS-246).
+    private func drainMainQueue() {
+        let expectation = XCTestExpectation(description: "main queue")
+        DispatchQueue.main.async { expectation.fulfill() }
+        wait(for: [expectation], timeout: 30.0)
+    }
+
     func testVisiblePlayers_InRange_Included() {
-        let expectation = XCTestExpectation(description: "Player update")
         // Player within visual range (3000/2 = 1500)
         let player1 = universe.players[1]
         player1.update(sp_pstatus: 2)  // Alive
         player1.update(directionNetrek: 0, speed: 5, positionX: 5500, positionY: 5500)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let visible = self.universe.visiblePlayers
-            XCTAssertTrue(visible.contains(where: { $0.playerId == 1 }),
-                          "Player within range should be visible")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let visible = self.universe.visiblePlayers
+        XCTAssertTrue(visible.contains(where: { $0.playerId == 1 }),
+                      "Player within range should be visible")
     }
 
     func testVisiblePlayers_OutOfRange_Excluded() {
@@ -60,6 +67,7 @@ final class UniverseFilteringTests: XCTestCase {
         let player2 = universe.players[2]
         player2.update(sp_pstatus: 2)  // Alive
         player2.update(directionNetrek: 0, speed: 5, positionX: 8000, positionY: 8000)
+        drainMainQueue()
 
         let visible = universe.visiblePlayers
 
@@ -72,6 +80,7 @@ final class UniverseFilteringTests: XCTestCase {
         let player3 = universe.players[3]
         player3.update(sp_pstatus: 2)  // Alive
         player3.update(directionNetrek: 0, speed: 5, positionX: 6500, positionY: 5000)
+        drainMainQueue()
 
         let visible = universe.visiblePlayers
 
@@ -85,6 +94,7 @@ final class UniverseFilteringTests: XCTestCase {
         let player4 = universe.players[4]
         player4.update(sp_pstatus: 4)  // Dead
         player4.update(directionNetrek: 0, speed: 5, positionX: 5100, positionY: 5100)
+        drainMainQueue()
 
         let visible = universe.visiblePlayers
 
@@ -95,7 +105,6 @@ final class UniverseFilteringTests: XCTestCase {
     // MARK: - Team Filtering Tests
 
     func testFederationPlayers_CountsCorrectly() {
-        let expectation = XCTestExpectation(description: "Team update")
         let player5 = universe.players[5]
         player5.update(team: 1)  // Federation
         player5.update(sp_pstatus: 2)  // Alive
@@ -104,16 +113,12 @@ final class UniverseFilteringTests: XCTestCase {
         player6.update(team: 2)  // Roman
         player6.update(sp_pstatus: 2)  // Alive
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let fedCount = self.universe.federationPlayers
-            XCTAssertEqual(fedCount, 2, "Should count 2 Federation players (including me)")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let fedCount = self.universe.federationPlayers
+        XCTAssertEqual(fedCount, 2, "Should count 2 Federation players (including me)")
     }
 
     func testRomanPlayers_CountsCorrectly() {
-        let expectation = XCTestExpectation(description: "Team update")
         let player7 = universe.players[7]
         player7.update(team: 2)  // Roman
         player7.update(sp_pstatus: 2)  // Alive
@@ -122,46 +127,36 @@ final class UniverseFilteringTests: XCTestCase {
         player8.update(team: 2)  // Roman
         player8.update(sp_pstatus: 2)  // Alive
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let romanCount = self.universe.romanPlayers
-            XCTAssertEqual(romanCount, 2, "Should count 2 Roman players")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let romanCount = self.universe.romanPlayers
+        XCTAssertEqual(romanCount, 2, "Should count 2 Roman players")
     }
 
     func testKazariPlayers_CountsCorrectly() {
-        let expectation = XCTestExpectation(description: "Team update")
         let player9 = universe.players[9]
         player9.update(team: 4)  // Kazari
         player9.update(sp_pstatus: 2)  // Alive
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let kazariCount = self.universe.kazariPlayers
-            XCTAssertEqual(kazariCount, 1, "Should count 1 Kazari player")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let kazariCount = self.universe.kazariPlayers
+        XCTAssertEqual(kazariCount, 1, "Should count 1 Kazari player")
     }
 
     func testOrionPlayers_CountsCorrectly() {
-        let expectation = XCTestExpectation(description: "Team update")
         let player10 = universe.players[10]
         player10.update(team: 8)  // Orion
         player10.update(sp_pstatus: 2)  // Alive
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let orionCount = self.universe.orionPlayers
-            XCTAssertEqual(orionCount, 1, "Should count 1 Orion player")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let orionCount = self.universe.orionPlayers
+        XCTAssertEqual(orionCount, 1, "Should count 1 Orion player")
     }
 
     func testTeamCounts_ExcludeFreePlayers() {
         let player11 = universe.players[11]
         player11.update(team: 1)  // Federation
         player11.update(sp_pstatus: 0)  // Free (not in game)
+        drainMainQueue()
 
         let fedCount = universe.federationPlayers
 
@@ -172,7 +167,6 @@ final class UniverseFilteringTests: XCTestCase {
     // MARK: - Alive/Exploding Filters
 
     func testAlivePlayers_OnlyAlive() {
-        let expectation = XCTestExpectation(description: "Status update")
         let player12 = universe.players[12]
         player12.update(sp_pstatus: 2)  // Alive
 
@@ -182,59 +176,49 @@ final class UniverseFilteringTests: XCTestCase {
         let player14 = universe.players[14]
         player14.update(sp_pstatus: 4)  // Dead
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let alive = self.universe.alivePlayers
-            XCTAssertTrue(alive.contains(where: { $0.playerId == 12 }), "Alive player should be in list")
-            XCTAssertFalse(alive.contains(where: { $0.playerId == 13 }), "Exploding player should not be in alive list")
-            XCTAssertFalse(alive.contains(where: { $0.playerId == 14 }), "Dead player should not be in alive list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let alive = self.universe.alivePlayers
+        XCTAssertTrue(alive.contains(where: { $0.playerId == 12 }), "Alive player should be in list")
+        XCTAssertFalse(alive.contains(where: { $0.playerId == 13 }), "Exploding player should not be in alive list")
+        XCTAssertFalse(alive.contains(where: { $0.playerId == 14 }), "Dead player should not be in alive list")
     }
 
     func testExplodingPlayers_OnlyExploding() {
-        let expectation = XCTestExpectation(description: "Status update")
         let player15 = universe.players[15]
         player15.update(sp_pstatus: 2)  // Alive
 
         let player16 = universe.players[16]
         player16.update(sp_pstatus: 3)  // Exploding
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let exploding = self.universe.explodingPlayers
-            XCTAssertFalse(exploding.contains(where: { $0.playerId == 15 }), "Alive player should not be in exploding list")
-            XCTAssertTrue(exploding.contains(where: { $0.playerId == 16 }), "Exploding player should be in list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let exploding = self.universe.explodingPlayers
+        XCTAssertFalse(exploding.contains(where: { $0.playerId == 15 }), "Alive player should not be in exploding list")
+        XCTAssertTrue(exploding.contains(where: { $0.playerId == 16 }), "Exploding player should be in list")
     }
 
     // MARK: - Visible Torpedoes Tests
 
     func testVisibleTorpedoes_Active_InRange_Included() {
-        let expectation = XCTestExpectation(description: "Torpedo update")
         let torpedo = universe.torpedoes[0]
         torpedo.update(war: 0x01, status: 1)  // Active
 
         // Wait for status update to complete before updating position
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            torpedo.update(directionNetrek: 64, positionX: 5200, positionY: 5200)
+        drainMainQueue()
+        torpedo.update(directionNetrek: 64, positionX: 5200, positionY: 5200)
 
-            // Wait again for position update
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                let visibleTorps = self.universe.visibleTorpedoes
-                XCTAssertTrue(visibleTorps.contains(where: { $0.torpedoId == 0 }),
-                              "Active torpedo in range should be visible")
-                expectation.fulfill()
-            }
-        }
-        wait(for: [expectation], timeout: 1.5)
+        // Wait again for position update
+        drainMainQueue()
+        let visibleTorps = self.universe.visibleTorpedoes
+        XCTAssertTrue(visibleTorps.contains(where: { $0.torpedoId == 0 }),
+                      "Active torpedo in range should be visible")
     }
 
     func testVisibleTorpedoes_Inactive_Excluded() {
         let torpedo = universe.torpedoes[1]
         torpedo.update(war: 0x01, status: 0)  // Inactive
+        drainMainQueue()
         torpedo.update(directionNetrek: 64, positionX: 5200, positionY: 5200)
+        drainMainQueue()
 
         let visibleTorps = universe.visibleTorpedoes
 
@@ -245,7 +229,10 @@ final class UniverseFilteringTests: XCTestCase {
     func testVisibleTorpedoes_OutOfRange_Excluded() {
         let torpedo = universe.torpedoes[2]
         torpedo.update(war: 0x01, status: 1)  // Active
+        drainMainQueue()   // a torpedo takes a position only once it is active
         torpedo.update(directionNetrek: 64, positionX: 9000, positionY: 9000)
+        drainMainQueue()
+        XCTAssertEqual(torpedo.positionX, 9000, "the torpedo really is out there")
 
         let visibleTorps = universe.visibleTorpedoes
 
@@ -256,22 +243,19 @@ final class UniverseFilteringTests: XCTestCase {
     // MARK: - Visible Planets Tests
 
     func testVisiblePlanets_InRange_Included() {
-        let expectation = XCTestExpectation(description: "Planet update")
         let planet = universe.planets[0]
         planet.update(name: "Earth", positionX: 5500, positionY: 5500)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let visiblePlanets = self.universe.visiblePlanets
-            XCTAssertTrue(visiblePlanets.contains(where: { $0.planetId == 0 }),
-                          "Planet in range should be visible")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let visiblePlanets = self.universe.visiblePlanets
+        XCTAssertTrue(visiblePlanets.contains(where: { $0.planetId == 0 }),
+                      "Planet in range should be visible")
     }
 
     func testVisiblePlanets_OutOfRange_Excluded() {
         let planet = universe.planets[1]
         planet.update(name: "Mars", positionX: 9000, positionY: 9000)
+        drainMainQueue()
 
         let visiblePlanets = universe.visiblePlanets
 
@@ -282,7 +266,6 @@ final class UniverseFilteringTests: XCTestCase {
     // MARK: - Friendly vs Enemy Player Filtering
 
     func testVisibleFriendlyPlayers_OnlyTeammates() {
-        let expectation = XCTestExpectation(description: "Player update")
         // My team is Federation (1)
         let player17 = universe.players[17]
         player17.update(team: 1)  // Federation (friendly)
@@ -294,19 +277,15 @@ final class UniverseFilteringTests: XCTestCase {
         player18.update(sp_pstatus: 2)  // Alive
         player18.update(directionNetrek: 0, speed: 5, positionX: 5400, positionY: 5400)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            let friendlyPlayers = self.universe.visibleFriendlyPlayers
-            XCTAssertTrue(friendlyPlayers.contains(where: { $0.playerId == 17 }),
-                          "Friendly player should be in friendly list")
-            XCTAssertFalse(friendlyPlayers.contains(where: { $0.playerId == 18 }),
-                           "Enemy player should not be in friendly list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let friendlyPlayers = self.universe.visibleFriendlyPlayers
+        XCTAssertTrue(friendlyPlayers.contains(where: { $0.playerId == 17 }),
+                      "Friendly player should be in friendly list")
+        XCTAssertFalse(friendlyPlayers.contains(where: { $0.playerId == 18 }),
+                       "Enemy player should not be in friendly list")
     }
 
     func testVisibleEnemyPlayers_OnlyEnemies() {
-        let expectation = XCTestExpectation(description: "Player update")
         // My team is Federation (1)
         let player19 = universe.players[19]
         player19.update(team: 1)  // Federation (friendly)
@@ -318,36 +297,29 @@ final class UniverseFilteringTests: XCTestCase {
         player20.update(sp_pstatus: 2)  // Alive
         player20.update(directionNetrek: 0, speed: 5, positionX: 5400, positionY: 5400)
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            let enemyPlayers = self.universe.visibleEnemyPlayers
-            XCTAssertFalse(enemyPlayers.contains(where: { $0.playerId == 19 }),
-                           "Friendly player should not be in enemy list")
-            XCTAssertTrue(enemyPlayers.contains(where: { $0.playerId == 20 }),
-                          "Enemy player should be in enemy list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let enemyPlayers = self.universe.visibleEnemyPlayers
+        XCTAssertFalse(enemyPlayers.contains(where: { $0.playerId == 19 }),
+                       "Friendly player should not be in enemy list")
+        XCTAssertTrue(enemyPlayers.contains(where: { $0.playerId == 20 }),
+                      "Enemy player should be in enemy list")
     }
 
     // MARK: - Active Weapons Filtering
 
     func testActiveTorpedoes_OnlyStatus1() {
-        let expectation = XCTestExpectation(description: "Torpedo update")
         let torp1 = universe.torpedoes[10]
         torp1.update(war: 0x01, status: 0)  // Inactive
 
         let torp2 = universe.torpedoes[11]
         torp2.update(war: 0x01, status: 1)  // Active
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            let activeTorps = self.universe.activeTorpedoes
-            XCTAssertFalse(activeTorps.contains(where: { $0.torpedoId == 10 }),
-                           "Inactive torpedo should not be in active list")
-            XCTAssertTrue(activeTorps.contains(where: { $0.torpedoId == 11 }),
-                          "Active torpedo should be in active list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        drainMainQueue()
+        let activeTorps = self.universe.activeTorpedoes
+        XCTAssertFalse(activeTorps.contains(where: { $0.torpedoId == 10 }),
+                       "Inactive torpedo should not be in active list")
+        XCTAssertTrue(activeTorps.contains(where: { $0.torpedoId == 11 }),
+                      "Active torpedo should be in active list")
     }
 
     func testActiveLasers_NonZeroStatus() {
@@ -358,17 +330,13 @@ final class UniverseFilteringTests: XCTestCase {
         laser2.update(laserId: 1, status: 1, directionNetrek: 64, positionX: 5000, positionY: 5000, target: 5)
 
         // Wait for async updates
-        let expectation = XCTestExpectation(description: "Laser update")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            let activeLasers = self.universe.activeLasers
+        drainMainQueue()
+        let activeLasers = self.universe.activeLasers
 
-            XCTAssertFalse(activeLasers.contains(where: { $0.laserId == 0 }),
-                           "Inactive laser should not be in active list")
-            XCTAssertTrue(activeLasers.contains(where: { $0.laserId == 1 }),
-                          "Active laser should be in active list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        XCTAssertFalse(activeLasers.contains(where: { $0.laserId == 0 }),
+                       "Inactive laser should not be in active list")
+        XCTAssertTrue(activeLasers.contains(where: { $0.laserId == 1 }),
+                      "Active laser should be in active list")
     }
 
     func testActivePlasmas_NonZeroStatus() {
@@ -378,16 +346,12 @@ final class UniverseFilteringTests: XCTestCase {
         let plasma2 = universe.plasmas[1]
         plasma2.update(plasmaId: 1, war: 0x01, status: 1)  // Active
 
-        let expectation = XCTestExpectation(description: "Plasma update")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            let activePlasmas = self.universe.activePlasmas
+        drainMainQueue()
+        let activePlasmas = self.universe.activePlasmas
 
-            XCTAssertFalse(activePlasmas.contains(where: { $0.plasmaId == 0 }),
-                           "Inactive plasma should not be in active list")
-            XCTAssertTrue(activePlasmas.contains(where: { $0.plasmaId == 1 }),
-                          "Active plasma should be in active list")
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        XCTAssertFalse(activePlasmas.contains(where: { $0.plasmaId == 0 }),
+                       "Inactive plasma should not be in active list")
+        XCTAssertTrue(activePlasmas.contains(where: { $0.plasmaId == 1 }),
+                      "Active plasma should be in active list")
     }
 }
