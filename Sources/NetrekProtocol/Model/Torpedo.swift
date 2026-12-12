@@ -48,6 +48,10 @@ public class Torpedo: ObservableObject {
 
     /// Set once this launch has been reported as nearby.
     private var nearbyReported = false
+    /// Set when the slot becomes active, until its first position: that
+    /// position starts the torpedo with no motion, so a reused slot's old
+    /// position never gives the new torpedo a velocity (SSS-416).
+    private var launched = false
     /*var torpedoNode = SKSpriteNode(color: .red,
                                    size: CGSize(width: NetrekMath.torpedoSize, height: NetrekMath.torpedoSize))*/
 
@@ -69,32 +73,44 @@ public class Torpedo: ObservableObject {
                 } else if status == 0 {
                     self.explodeTime = nil
                 }
+                let wasActive = self.status == 1
                 self.status = status
             //}
             if status == 1 {
+                if !wasActive { self.launched = true }
                 self.nearbyReported = false
             }
         }
     }
+    /// From SP_TORP. Applied on the main queue, like the status from
+    /// SP_TORP_INFO, so the two land in the order they arrived: a torpedo
+    /// fired in one read (SP_TORP_INFO then SP_TORP) gets its first
+    /// position instead of keeping its slot's old one (NetrekProtocol #15).
     public func update(directionNetrek: Int, positionX: Int, positionY: Int) {
-        if self.status == 0 {
-            return
-        }
-        self.prevPositionX = self.positionX
-        self.prevPositionY = self.positionY
-        self.lastUpdateTime = self.updateTime
-        self.updateTime = Date()
         DispatchQueue.main.async {
+            if self.status == 0 {
+                return
+            }
+            if self.launched {
+                self.launched = false
+                self.prevPositionX = positionX
+                self.prevPositionY = positionY
+            } else {
+                self.prevPositionX = self.positionX
+                self.prevPositionY = self.positionY
+            }
+            self.lastUpdateTime = self.updateTime
+            self.updateTime = Date()
             self.positionX = positionX
             self.positionY = positionY
-        }
-        if nearbyReported == false {
-            let world = universe ?? Universe.universe
-            let me = world.players[world.me]
-            let taxiDistance = abs(me.positionX - self.positionX) + abs(me.positionY - self.positionY)
-            if taxiDistance < NetrekMath.displayDistance / 4 {
-                world.eventDelegate?.universe(world, torpedoNearby: self, distance: taxiDistance)
-                nearbyReported = true
+            if self.nearbyReported == false {
+                let world = self.universe ?? Universe.universe
+                let me = world.players[world.me]
+                let taxiDistance = abs(me.positionX - self.positionX) + abs(me.positionY - self.positionY)
+                if taxiDistance < NetrekMath.displayDistance / 4 {
+                    world.eventDelegate?.universe(world, torpedoNearby: self, distance: taxiDistance)
+                    self.nearbyReported = true
+                }
             }
         }
     }
