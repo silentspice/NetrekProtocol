@@ -306,7 +306,7 @@ final class NetrekMathTests: XCTestCase {
     }
 
     func testAngleDiff_SmallPositive() {
-        let result = NetrekMath.angleDiff(1.5, 1.0)
+        let result = NetrekMath.angleDiff(1.0, 0.5)
         XCTAssertEqual(result, 0.5, accuracy: 0.001,
                        "Simple positive difference")
     }
@@ -318,14 +318,22 @@ final class NetrekMathTests: XCTestCase {
     }
 
     func testAngleDiff_WrapAround() {
-        // Test wrap around at 2π boundary
         let nearZero = 0.1
         let nearTwoPi = 2 * Double.pi - 0.1
 
-        // Going from nearTwoPi to nearZero should be a small positive step
-        let result = NetrekMath.angleDiff(nearZero, nearTwoPi)
-        // The expected behavior depends on implementation
-        XCTAssertFalse(result.isNaN, "Wrap-around should not produce NaN")
+        XCTAssertEqual(NetrekMath.angleDiff(nearZero, nearTwoPi), 0.2, accuracy: 0.001)
+        XCTAssertEqual(NetrekMath.angleDiff(nearTwoPi, nearZero), -0.2, accuracy: 0.001)
+        XCTAssertEqual(NetrekMath.angleDiff(0, 1.5 * .pi), .pi / 2, accuracy: 0.001)
+    }
+
+    func testAngleDiff_HalfTurnKeepsSign() {
+        XCTAssertEqual(NetrekMath.angleDiff(.pi, 0), .pi)
+        XCTAssertEqual(NetrekMath.angleDiff(0, .pi), -.pi)
+    }
+
+    func testAngleDiff_FullTurnIsZero() {
+        XCTAssertEqual(NetrekMath.angleDiff(2 * .pi, 0), 0)
+        XCTAssertEqual(NetrekMath.angleDiff(0, 2 * .pi), 0)
     }
 }
 
