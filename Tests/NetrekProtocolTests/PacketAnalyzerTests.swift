@@ -131,4 +131,97 @@ final class PacketAnalyzerTests: XCTestCase {
         drainMainQueue()
         XCTAssertEqual(delegate.teamMasks, [0x05])
     }
+
+    // MARK: - A torpedo fired in one read (NetrekProtocol #15, SSS-416)
+
+    /// A server sends SP_TORP_INFO then SP_TORP in the same read when a
+    /// torpedo is fired. Its first position must not be dropped.
+    func testNewTorpedo_InOneRead_IsAtItsFirstPosition() {
+        var read = PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1)
+        read.append(PacketBuilder.spTorp(torpedoId: 9, positionX: 50000, positionY: 50000))
+        analyzer.analyze(incomingData: read)
+        drainMainQueue()
+
+        let torpedo = universe.torpedoes[9]
+        XCTAssertEqual(torpedo.status, 1)
+        XCTAssertEqual(torpedo.positionX, 5000)
+        XCTAssertEqual(torpedo.positionY, 5000)
+    }
+
+    /// The same packets in two reads already worked; keep it that way.
+    func testNewTorpedo_InTwoReads_IsAtItsFirstPosition() {
+        analyzer.analyze(incomingData: PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1))
+        drainMainQueue()
+        analyzer.analyze(incomingData: PacketBuilder.spTorp(torpedoId: 9, positionX: 50000, positionY: 50000))
+        drainMainQueue()
+
+        XCTAssertEqual(universe.torpedoes[9].positionX, 5000)
+        XCTAssertEqual(universe.torpedoes[9].positionY, 5000)
+    }
+
+    /// A reused slot: the old torpedo died at (2000, 8000). The new one,
+    /// fired in one read, must not be drawn there.
+    func testReusedTorpedoSlot_InOneRead_LeavesTheOldPosition() {
+        for packet in [PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1),
+                       PacketBuilder.spTorp(torpedoId: 9, positionX: 20000, positionY: 20000),
+                       PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 0)] {
+            analyzer.analyze(incomingData: packet)
+            drainMainQueue()
+        }
+        XCTAssertEqual(universe.torpedoes[9].status, 0)
+        XCTAssertEqual(universe.torpedoes[9].positionX, 2000)
+        XCTAssertEqual(universe.torpedoes[9].positionY, 8000)
+
+        var fired = PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1)
+        fired.append(PacketBuilder.spTorp(torpedoId: 9, positionX: 50000, positionY: 50000))
+        analyzer.analyze(incomingData: fired)
+        drainMainQueue()
+
+        XCTAssertEqual(universe.torpedoes[9].positionX, 5000)
+        XCTAssertEqual(universe.torpedoes[9].positionY, 5000)
+        // No motion from the old torpedo's position either.
+        XCTAssertEqual(universe.torpedoes[9].prevPositionX, 5000)
+        XCTAssertEqual(universe.torpedoes[9].prevPositionY, 5000)
+    }
+
+    /// After its first position, a torpedo moves from one position to the next.
+    func testTorpedo_SecondPosition_MovesFromTheFirst() {
+        var read = PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1)
+        read.append(PacketBuilder.spTorp(torpedoId: 9, positionX: 50000, positionY: 50000))
+        read.append(PacketBuilder.spTorp(torpedoId: 9, positionX: 50400, positionY: 50000))
+        analyzer.analyze(incomingData: read)
+        drainMainQueue()
+
+        let torpedo = universe.torpedoes[9]
+        XCTAssertEqual(torpedo.prevPositionX, 5000)
+        XCTAssertEqual(torpedo.positionX, 5040)
+    }
+
+    /// A position for a slot whose torpedo is gone is still ignored.
+    func testTorpedoPosition_ForAnInactiveSlot_IsIgnored() {
+        analyzer.analyze(incomingData: PacketBuilder.spTorp(torpedoId: 9, positionX: 50000, positionY: 50000))
+        drainMainQueue()
+
+        XCTAssertEqual(universe.torpedoes[9].positionX, 0)
+        XCTAssertEqual(universe.torpedoes[9].positionY, 0)
+    }
+
+    /// The "torpedo nearby" event is judged from the new torpedo's own
+    /// position, not its slot's old one.
+    func testNewTorpedo_InOneRead_NearMe_IsReportedNearby() {
+        let events = RecordingEventDelegate()
+        universe.eventDelegate = events
+        defer { universe.eventDelegate = nil }
+        universe.me = 0
+        analyzer.analyze(incomingData: PacketBuilder.spPlayer(playerId: 0, positionX: 50000, positionY: 50000))
+        drainMainQueue()
+
+        var read = PacketBuilder.spTorpInfo(torpedoId: 9, war: 0x02, status: 1)
+        read.append(PacketBuilder.spTorp(torpedoId: 9, positionX: 50500, positionY: 50000))
+        analyzer.analyze(incomingData: read)
+        drainMainQueue()
+
+        XCTAssertEqual(events.torpedoes.map(\.0), [9])
+        XCTAssertEqual(events.torpedoes.first?.1, 50)
+    }
 }
