@@ -102,6 +102,20 @@ final class UniverseFilteringTests: XCTestCase {
                        "Dead players should not be visible")
     }
 
+    func testStrategicPlayers_IncludePlayersOutsideEitherAxis() {
+        // Me at (5000, 5000), with 1500 units to each edge.
+        let positions = [(5500, 5500), (8000, 8000), (8000, 5000), (5000, 3500)]
+        for (index, position) in positions.enumerated() {
+            let player = universe.players[index + 1]
+            player.update(sp_pstatus: 2)  // Alive
+            player.update(directionNetrek: 0, speed: 5, positionX: position.0, positionY: position.1)
+        }
+        drainMainQueue()
+
+        XCTAssertEqual(Set(universe.visiblePlayers.map(\.playerId)), [0, 1])
+        XCTAssertEqual(Set(universe.strategicPlayers.map(\.playerId)), [2, 3, 4])
+    }
+
     // MARK: - Team Filtering Tests
 
     func testFederationPlayers_CountsCorrectly() {

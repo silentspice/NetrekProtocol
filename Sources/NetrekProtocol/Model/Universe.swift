@@ -83,7 +83,7 @@ public class Universe: ObservableObject {
     //for iPad strategic display
     public var strategicPlayers: [Player] {
         //return alivePlayers
-        return alivePlayers.filter({(abs($0.positionX - players[me].positionX) >= Int(visualWidth / 2)) && abs($0.positionY - players[me].positionY) >= Int(visualWidth / 2)})
+        return alivePlayers.filter({(abs($0.positionX - players[me].positionX) >= Int(visualWidth / 2)) || abs($0.positionY - players[me].positionY) >= Int(visualWidth / 2)})
     }
     
     public var visibleFriendlyPlayers: [Player] {
