@@ -444,7 +444,7 @@ public class Player: CustomStringConvertible, ObservableObject {
         }
         self.prevPositionX = self.positionX
         self.prevPositionY = self.positionY
-        self.prevDirection = self.direction
+        self.prevDirection = oldDirection
         self.lastUpdateTime = self.updateTime
         self.updateTime = Date()
         DispatchQueue.main.async {

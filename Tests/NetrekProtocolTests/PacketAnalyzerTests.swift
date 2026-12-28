@@ -100,6 +100,17 @@ final class PacketAnalyzerTests: XCTestCase {
         XCTAssertEqual(player.speed, 6)
     }
 
+    func testSpPlayer_PreservesPreviousHeadingAcrossUpdates() {
+        analyzer.analyze(incomingData: PacketBuilder.spPlayer(playerId: 3, direction: 0))
+        drainMainQueue()
+        analyzer.analyze(incomingData: PacketBuilder.spPlayer(playerId: 3, direction: 96))
+        drainMainQueue()
+
+        let player = universe.players[3]
+        XCTAssertEqual(player.prevDirection, Double.pi / 2, accuracy: 0.000001)
+        XCTAssertEqual(player.direction, -Double.pi / 4, accuracy: 0.000001)
+    }
+
     func testSplitPacket_IsKeptUntilTheRestArrives() {
         let packet = PacketBuilder.spPlayer(playerId: 2, positionX: 10000, positionY: 90000)
         analyzer.analyze(incomingData: packet.prefix(5))
